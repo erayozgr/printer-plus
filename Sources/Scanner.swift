@@ -36,7 +36,10 @@ struct Settings {
 func checkUSB(_ code: Int32, _ step: String) throws {
   if code != 0 {
     throw Failure(
-      "\(step) (USB \(String(format:"%08X", UInt32(bitPattern:code)))). Diğer tarama uygulamalarını kapatıp USB kablosunu yeniden bağlayın."
+      "\(step) (USB \(String(format:"%08X", UInt32(bitPattern:code)))). "
+        + localized(
+          "Close other scanning apps and reconnect the USB cable.",
+          "Diğer tarama uygulamalarını kapatıp USB kablosunu yeniden bağlayın.")
     )
   }
 }
@@ -56,13 +59,14 @@ final class LEDM {
         var n: UInt32 = 16384
         var block = Data(count: Int(n))
         let code = block.withUnsafeMutableBytes { scanner_read($0.baseAddress, &n) }
-        try checkUSB(code, "Yazıcıdan veri alınamadı")
+        try checkUSB(
+          code, localized("Could not read data from the printer", "Yazıcıdan veri alınamadı"))
         return block.prefix(Int(n))
       },
       write: { data in
         try checkUSB(
           data.withUnsafeBytes { scanner_send($0.baseAddress, UInt32(data.count)) },
-          "Komut gönderilemedi")
+          localized("Could not send the command", "Komut gönderilemedi"))
       })
   }
   private func fill() throws {
@@ -73,7 +77,7 @@ final class LEDM {
         return
       }
     }
-    throw Failure("Yazıcı boş yanıt verdi.")
+    throw Failure(localized("The printer returned an empty response.", "Yazıcı boş yanıt verdi."))
   }
   private func line() throws -> String {
     while true {
@@ -82,7 +86,9 @@ final class LEDM {
         buffer.removeSubrange(...end)
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
       }
-      guard buffer.count < 65536 else { throw Failure("Geçersiz USB yanıtı.") }
+      guard buffer.count < 65536 else {
+        throw Failure(localized("Invalid USB response.", "Geçersiz USB yanıtı."))
+      }
       try fill()
     }
   }
@@ -93,7 +99,7 @@ final class LEDM {
   }
   func request(_ path: String, body: String? = nil) throws -> (String?, Data) {
     guard path.hasPrefix("/"), !path.contains("\r"), !path.contains("\n") else {
-      throw Failure("Geçersiz tarama adresi.")
+      throw Failure(localized("Invalid scan address.", "Geçersiz tarama adresi."))
     }
     var header =
       "\(body == nil ? "GET" : "POST") \(path) HTTP/1.1\r\nHost: localhost\r\nUser-Agent: PrinterPlus\r\nAccept: */*\r\nCookie: AccessCounter=new\r\nX-Requested-With: XMLHttpRequest\r\n"
@@ -106,7 +112,10 @@ final class LEDM {
     while status.isEmpty { status = try line() }
     guard status.hasPrefix("HTTP/"),
       let code = Int(status.split(separator: " ").dropFirst().first ?? "")
-    else { throw Failure("HP yanıtı okunamadı.") }
+    else {
+      throw Failure(
+        localized("Could not read the response from the HP device.", "HP yanıtı okunamadı."))
+    }
     var fields = [String: String]()
     for _ in 0..<128 {
       let item = try line()
@@ -118,26 +127,32 @@ final class LEDM {
     }
     guard (200...299).contains(code) else {
       throw Failure(
-        "HP, \(path) isteğini reddetti (HTTP \(code)). Yazıcının hazır olduğunu kontrol edin.")
+        localized(
+          "The HP device rejected \(path) (HTTP \(code)). Check that the printer is ready.",
+          "HP, \(path) isteğini reddetti (HTTP \(code)). Yazıcının hazır olduğunu kontrol edin."))
     }
     var result = Data()
     if fields["transfer-encoding"]?.lowercased().contains("chunked") == true {
       while true {
         let length = try line().prefix(while: { $0 != ";" })
         guard let n = Int(length, radix: 16), n >= 0, n <= limit - result.count else {
-          throw Failure("Geçersiz veri boyutu.")
+          throw Failure(localized("Invalid data size.", "Geçersiz veri boyutu."))
         }
         if n == 0 {
           while !(try line()).isEmpty {}
           break
         }
         result.append(try take(n))
-        guard try line().isEmpty else { throw Failure("Eksik görüntü verisi.") }
+        guard try line().isEmpty else {
+          throw Failure(localized("Incomplete image data.", "Eksik görüntü verisi."))
+        }
       }
     } else if let n = Int(fields["content-length"] ?? ""), (0...limit).contains(n) {
       result = try take(n)
     } else if code != 201 && code != 204 {
-      throw Failure("Yazıcı veri uzunluğunu bildirmedi.")
+      throw Failure(
+        localized(
+          "The printer did not report the data length.", "Yazıcı veri uzunluğunu bildirmedi."))
     }
     return (fields["location"], result)
   }
@@ -150,17 +165,21 @@ final class LEDM {
     }
     let status = String(decoding: try request("/Scan/Status").1, as: UTF8.self)
     if status.contains("BusyWithScanJob") {
-      throw Failure("Tarayıcı meşgul. Biraz bekleyip tekrar deneyin.")
+      throw Failure(
+        localized(
+          "The scanner is busy. Wait a moment and try again.",
+          "Tarayıcı meşgul. Biraz bekleyip tekrar deneyin."))
     }
     guard let location = try request("/Scan/Jobs", body: settings.xml).0 else {
-      throw Failure("HP tarama işini başlatamadı.")
+      throw Failure(
+        localized("The HP device could not start the scan.", "HP tarama işini başlatamadı."))
     }
-    update("Tarayıcı hazırlanıyor…")
+    update(localized("Preparing scanner…", "Tarayıcı hazırlanıyor…"))
     let deadline = Date().addingTimeInterval(90)
     while Date() < deadline {
       let state = String(decoding: try request(path(location)).1, as: UTF8.self)
       if state.contains("Canceled") || state.contains(">Aborted<") {
-        throw Failure("Yazıcı taramayı durdurdu.")
+        throw Failure(localized("The printer stopped the scan.", "Yazıcı taramayı durdurdu."))
       }
       if state.contains("ReadyToUpload"), let start = state.range(of: "BinaryURL>"),
         let end = state[start.upperBound...].firstIndex(of: "<")
@@ -168,15 +187,23 @@ final class LEDM {
         let url = String(state[start.upperBound..<end]).trimmingCharacters(
           in: .whitespacesAndNewlines
         ).replacingOccurrences(of: "&amp;", with: "&")
-        update("Belge taranıyor…")
+        update(localized("Scanning document…", "Belge taranıyor…"))
         let image = try request(path(url)).1
         guard image.starts(with: [255, 216]),
           image.range(of: Data([255, 217]), options: .backwards) != nil
-        else { throw Failure("Görüntü eksik alındı. Lütfen yeniden tarayın.") }
+        else {
+          throw Failure(
+            localized(
+              "The image is incomplete. Please scan again.",
+              "Görüntü eksik alındı. Lütfen yeniden tarayın."))
+        }
         return image
       }
       Thread.sleep(forTimeInterval: 0.45)
     }
-    throw Failure("Tarayıcı zamanında hazır olmadı. Yazıcıyı kapatıp açın.")
+    throw Failure(
+      localized(
+        "The scanner timed out. Turn the printer off and back on.",
+        "Tarayıcı zamanında hazır olmadı. Yazıcıyı kapatıp açın."))
   }
 }

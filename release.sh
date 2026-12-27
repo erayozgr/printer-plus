@@ -14,7 +14,7 @@ done
 binary="$bundle/Contents/MacOS/PrinterPlus"
 lipo -create "$stage/arm64" "$stage/x86_64" -output "$binary"
 for arch in arm64 x86_64; do lipo -archs "$binary" | grep -qw "$arch"; done
-swiftc -module-cache-path .build/cache -import-objc-header Sources/USB.h Sources/Scanner.swift Sources/Capabilities.swift Tests/Protocol.swift "$stage/$(uname -m).o" -framework IOKit -o "$stage/test"
+swiftc -module-cache-path .build/cache -import-objc-header Sources/USB.h Sources/Language.swift Sources/Scanner.swift Sources/Capabilities.swift Tests/Protocol.swift "$stage/$(uname -m).o" -framework IOKit -o "$stage/test"
 "$stage/test"
 swift -module-cache-path .build/cache Tests/Icon.swift
 iconutil -c icns .build/Scanner.iconset -o "$bundle/Contents/Resources/Scanner.icns"

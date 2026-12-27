@@ -22,7 +22,10 @@ struct Page {
     ctx.restoreGState()
   }
   static func export(_ pages: [Page], format: String, url: URL) throws {
-    let error = Failure("Dosya oluşturulamadı. Başka bir konum deneyin.")
+    let error = Failure(
+      localized(
+        "Could not create the file. Try another location.",
+        "Dosya oluşturulamadı. Başka bir konum deneyin."))
     let output = NSMutableData()
     guard let page = pages.first else { throw error }
     if format == "PDF" {

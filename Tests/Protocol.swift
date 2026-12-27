@@ -2,6 +2,13 @@ import Foundation
 
 @main struct ProtocolTests {
   static func main() throws {
+    for (identifier, expected) in [
+      ("en_TR", true), ("tr_TR", true), ("tr_DE", false), ("en_US", false), ("fr_FR", false),
+      ("und", false),
+    ] {
+      precondition(AppLanguage.isTurkish(Locale(identifier: identifier)) == expected, identifier)
+    }
+    print("Region selection passed", Locale.current.identifier, localized("Scan", "Tara"))
     let profile = """
       <ScanCaps xmlns="urn:hp"><ColorEntries>
       <ColorEntry><ColorType>Gray8</ColorType><Formats><Format>Jpeg</Format></Formats></ColorEntry>

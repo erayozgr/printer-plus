@@ -19,7 +19,10 @@ struct Capabilities {
   }
 
   static func parse(_ data: Data, product: Int32) throws -> Self {
-    let unsupported = Failure("Bu cihaz uyumlu bir HP LEDM tarama alanı veya JPEG modu bildirmedi.")
+    let unsupported = Failure(
+      localized(
+        "This device did not report a compatible HP LEDM scan area or JPEG mode.",
+        "Bu cihaz uyumlu bir HP LEDM tarama alanı veya JPEG modu bildirmedi."))
     guard data.count <= 1024 * 1024 else { throw unsupported }
     let delegate = CapabilityReader()
     let parser = XMLParser(data: data)
